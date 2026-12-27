@@ -50,13 +50,69 @@ with st.sidebar:
 
 st.title("Personel Planlama")
 tabs = st.tabs(["Personel", "İzin", "Atama", "Haftalık plan", "8-5"])
+
+
+def load(table, order=None):
+    q = client.table(table).select("*")
+    if order:
+        q = q.order(order)
+    return pd.DataFrame(q.execute().data or [])
+
+
 with tabs[0]:
-    st.info("Personel ekranı sonraki adımda eklenecek.")
+    st.subheader("Personel listesi")
+    people = load("people", "ad_soyad")
+    st.dataframe(people, use_container_width=True, hide_index=True) if not people.empty else st.info("Henüz personel yok.")
+    with st.expander("Yeni personel ekle"):
+        with st.form("add_person", clear_on_submit=True):
+            c1, c2, c3 = st.columns(3)
+            sicil = c1.text_input("Sicil No")
+            ad = c2.text_input("Ad Soyad *")
+            unvan = c3.text_input("Ünvan")
+            c4, c5, c6 = st.columns(3)
+            telefon = c4.text_input("Telefon")
+            gemi = c5.text_input("Gemi")
+            statu = c6.selectbox("Statü", ["", "SABİT", "GÜNLÜK PLANLAMA"])
+            adres = st.text_input("Adres")
+            if st.form_submit_button("Kaydet", type="primary"):
+                if not ad.strip():
+                    st.error("Ad Soyad zorunlu.")
+                else:
+                    client.table("people").insert({
+                        "sicil": sicil, "ad_soyad": ad.strip(), "unvan": unvan, "telefon": telefon,
+                        "adres": adres, "gemi": gemi, "statu": statu or None,
+                    }).execute()
+                    st.success("Kaydedildi.")
+                    st.rerun()
+
 with tabs[1]:
-    st.info("İzin ekranı sonraki adımda eklenecek.")
+    st.subheader("İzin kaydı")
+    people = load("people", "ad_soyad")
+    leaves = load("leaves", "baslangic")
+    st.dataframe(leaves, use_container_width=True, hide_index=True) if not leaves.empty else st.info("Henüz izin kaydı yok.")
+    with st.expander("Yeni izin ekle"):
+        if people.empty:
+            st.info("Önce personel ekleyin.")
+        else:
+            with st.form("add_leave", clear_on_submit=True):
+                kisi = st.selectbox("Personel", people["ad_soyad"].tolist())
+                c1, c2, c3 = st.columns(3)
+                bas = c1.date_input("Başlangıç")
+                bit = c2.date_input("Bitiş")
+                tur = c3.selectbox("İzin türü", ["Yıllık", "Mazeret", "Rapor", "Diğer", "Ücretsiz"])
+                if st.form_submit_button("Kaydet", type="primary"):
+                    if bit < bas:
+                        st.error("Bitiş tarihi başlangıçtan önce olamaz.")
+                    else:
+                        client.table("leaves").insert({
+                            "ad_soyad": kisi, "baslangic": str(bas), "bitis": str(bit), "izin_turu": tur,
+                        }).execute()
+                        st.success("İzin kaydedildi.")
+                        st.rerun()
+
 with tabs[2]:
-    st.info("Atama ekranı sonraki adımda eklenecek.")
+    st.info("Atama ekranı bir sonraki adımda eklenecek.")
 with tabs[3]:
-    st.info("Haftalık plan sonraki adımda eklenecek.")
+    st.info("Haftalık plan bir sonraki adımda eklenecek.")
 with tabs[4]:
-    st.info("8-5 listesi sonraki adımda eklenecek.")
+    st.info("8-5 listesi bir sonraki adımda eklenecek.")
